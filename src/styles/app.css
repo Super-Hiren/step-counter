@@ -49,4 +49,25 @@ input[type=range]{accent-color:var(--accent);width:100%}
 .nav{display:flex;border-top:1px solid var(--line);background:var(--surface);padding-bottom:env(safe-area-inset-bottom)}
 .nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 0;font-size:.75rem;color:var(--muted)}
 .nav button.on{color:var(--accent)}
+.streak-card{padding:14px 16px}
+.streak-card h2{font-size:1.05rem;margin-bottom:8px}
+.streak-overview{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:4px}
+.streak-overview span{display:block;color:var(--muted);font-size:.8rem}
+.streak-overview b{font-size:1.2rem}
+.streak-list li:last-child{border-bottom:0}
+.streak-list .unlocked,.celebration{color:var(--accent);font-weight:600}
+.report{padding:14px}
+.report-heading{margin:0 2px 12px}
+.report-heading h2,.chart-title{font-size:1.05rem}
+.report-heading p{color:var(--muted);font-size:.8rem}
+.insight-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:0}
+.insight-grid div{min-width:0}
+.insight-grid b{font-size:1.05rem;overflow-wrap:anywhere}
+.insight-grid small{display:block;margin-top:3px}
+.chart-title{margin:2px 6px 8px}
+.reminder-card h2{font-size:1.05rem;margin:6px 0}
+.reminder-card .field input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.reminder-card .field input[type=time]{width:140px;text-align:left}
+.reminder-card .field input:disabled{opacity:.55}
+.reminder-message{margin:12px 2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

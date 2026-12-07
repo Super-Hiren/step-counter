@@ -14,6 +14,11 @@ Motion sensors need a **secure context**. `localhost` works on your computer, bu
 npm run build && npm run preview
 ```
 
+## Tests
+```bash
+npm test
+```
+
 ## Deploy (HTTPS)
 - **Vercel:** push to GitHub, import the repo at vercel.com. Framework preset "Vite", defaults are correct.
 - **Netlify:** import the repo. Build command `npm run build`, publish directory `dist`.
@@ -25,13 +30,24 @@ npm run build && npm run preview
 3. Launch it from the home screen. Tap **Start** on Home.
 4. If no steps register: Chrome > Site settings > **Motion sensors** must be allowed.
 
+The first visit must be online so the service worker can cache the app shell, scripts, styles, manifest, and icons. After it has installed, the app can load offline; step history and settings remain on the device.
+
 ## Limitations (please read)
 - Counting works **only while the app is open and the screen is on**. Chrome stops motion events when the screen locks or the app goes to the background. While counting, the app asks Android to keep the screen awake, which uses battery.
 - Phone placement changes accuracy (pocket, hand, bag). Adjust **Sensitivity** in Settings.
 - Distance = steps x stride length. Calories are a rough estimate (about 0.57 kcal x kg x km).
 
 ## How detection works
-`src/utils/stepDetector.js`: gravity removal (low-pass), smoothing, threshold peak detection with hysteresis, 300 ms debounce, and a rhythm check (4 evenly spaced peaks before counting begins) that rejects isolated shakes.
+`src/utils/stepDetector.js`: gravity removal (low-pass), smoothing, threshold peak detection with hysteresis, 300 ms debounce, and a four-peak cadence consistency check. It requires a fresh cadence after long sensor gaps and rejects isolated or irregular impacts. `npm test` runs synthetic-motion regression tests; check accuracy on a real phone as well.
+
+## Daily streaks and achievements
+The Home screen shows the current and best consecutive goal streaks, calculated from saved daily step totals and the current daily goal. Milestones unlock at 1, 7, 30, and 100 consecutive successful days. These are derived from existing step history, so they persist without changing the saved-data format.
+
+## Weekly insights and monthly reports
+History summarizes current-week and current-month progress with total steps, daily average, best day, and goal days. The weekly comparison uses the same elapsed weekdays from the previous week; charts continue to show recent daily, weekly, and monthly history.
+
+## Smart reminders and notifications
+Enable reminders in Settings and choose a daily time. The app can show one daily progress check-in and a notification when the step goal is reached. Notifications require browser permission. Reminder checks run only while the app is open or when it returns to the foreground; without a push service or backend, reminders cannot be scheduled while the app is fully closed.
 
 ## Structure
 `src/components` UI pieces, `pages` Home/History/Settings, `hooks` sensor + settings state, `utils` detector and formatting, `services/storage.js` persistence, `public/` manifest, service worker, icons.
