@@ -8,6 +8,12 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.util.concurrent.CopyOnWriteArraySet
 
+data class NativeSettings(
+    val goal: Int = 10000,
+    val remindersEnabled: Boolean = false,
+    val reminderTime: String = "20:00",
+)
+
 data class DayRecord(
     val steps: Int,
     val activeMs: Long,
@@ -137,6 +143,20 @@ object StepAccumulator {
         }
         return result
     }
+
+    fun decodeSettingsJson(raw: String?): NativeSettings {
+        if (raw.isNullOrBlank()) return NativeSettings()
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return NativeSettings()
+        val goal = obj.optInt("goal", 10000).coerceIn(1000, 100000)
+        val remindersEnabled = obj.optBoolean("remindersEnabled", false)
+        val rawTime = obj.optString("reminderTime", "20:00")
+        val validTime = Regex("""^(?:[01]\d|2[0-3]):[0-5]\d$""").matches(rawTime)
+        return NativeSettings(
+            goal = goal,
+            remindersEnabled = remindersEnabled,
+            reminderTime = if (validTime) rawTime else "20:00",
+        )
+    }
 }
 
 class StepStorage(context: Context) {
@@ -195,6 +215,9 @@ class StepStorage(context: Context) {
         days[today] = DayRecord(steps = 0, activeMs = 0L)
         val baseline = readBaselineLocked().copy(lastStepElapsedMs = -1L)
         writeStateLocked(days = days, baseline = baseline)
+        if (prefs.getString(KEY_GOAL_SENT_DATE, null) == today) {
+            prefs.edit().remove(KEY_GOAL_SENT_DATE).commit()
+        }
         val snapshot = days.toMap()
         notifyListeners(snapshot, today)
         snapshot
@@ -217,7 +240,12 @@ class StepStorage(context: Context) {
         val today = getTodayKey()
         val empty = mutableMapOf<String, DayRecord>()
         val baseline = readBaselineLocked().copy(lastStepElapsedMs = -1L)
-        writeStateLocked(days = empty, baseline = baseline, clearSettings = true)
+        writeStateLocked(
+            days = empty,
+            baseline = baseline,
+            clearSettings = true,
+            clearNotificationState = true,
+        )
         val snapshot = empty.toMap()
         notifyListeners(snapshot, today)
         snapshot
@@ -227,8 +255,35 @@ class StepStorage(context: Context) {
         prefs.getString(KEY_SETTINGS_JSON, null)
     }
 
+    fun getNativeSettings(): NativeSettings = synchronized(LOCK) {
+        StepAccumulator.decodeSettingsJson(prefs.getString(KEY_SETTINGS_JSON, null))
+    }
+
     fun saveSettingsJson(rawJson: String) = synchronized(LOCK) {
         prefs.edit().putString(KEY_SETTINGS_JSON, rawJson).commit()
+    }
+
+    fun tryMarkGoalNotificationSent(dateKey: String): Boolean = synchronized(LOCK) {
+        if (prefs.getString(KEY_GOAL_SENT_DATE, null) == dateKey) return@synchronized false
+        prefs.edit().putString(KEY_GOAL_SENT_DATE, dateKey).commit()
+        true
+    }
+
+    fun markGoalNotificationSentIfAlreadyMet(dateKey: String, goal: Int) = synchronized(LOCK) {
+        val todaySteps = readDaysLocked()[dateKey]?.steps ?: 0
+        if (todaySteps >= goal) {
+            prefs.edit().putString(KEY_GOAL_SENT_DATE, dateKey).commit()
+        }
+    }
+
+    fun getReminderNotificationSentDate(): String? = synchronized(LOCK) {
+        prefs.getString(KEY_REMINDER_SENT_DATE, null)
+    }
+
+    fun tryMarkReminderNotificationSent(dateKey: String): Boolean = synchronized(LOCK) {
+        if (prefs.getString(KEY_REMINDER_SENT_DATE, null) == dateKey) return@synchronized false
+        prefs.edit().putString(KEY_REMINDER_SENT_DATE, dateKey).commit()
+        true
     }
 
     private fun readDaysLocked(): MutableMap<String, DayRecord> =
@@ -245,6 +300,7 @@ class StepStorage(context: Context) {
         days: Map<String, DayRecord>?,
         baseline: SensorBaseline,
         clearSettings: Boolean = false,
+        clearNotificationState: Boolean = false,
     ) {
         val editor = prefs.edit()
         if (days != null) {
@@ -252,6 +308,10 @@ class StepStorage(context: Context) {
         }
         if (clearSettings) {
             editor.remove(KEY_SETTINGS_JSON)
+        }
+        if (clearNotificationState) {
+            editor.remove(KEY_GOAL_SENT_DATE)
+            editor.remove(KEY_REMINDER_SENT_DATE)
         }
         editor.putLong(KEY_BASELINE_STEPS, baseline.baselineHardwareSteps)
         editor.putInt(KEY_BOOT_COUNT, baseline.savedBootCount)
@@ -268,6 +328,8 @@ class StepStorage(context: Context) {
         private const val PREFS_NAME = "stride_native_step_store"
         private const val KEY_DAYS_JSON = "days_json"
         private const val KEY_SETTINGS_JSON = "settings_json"
+        private const val KEY_GOAL_SENT_DATE = "goal_notification_sent_date"
+        private const val KEY_REMINDER_SENT_DATE = "reminder_notification_sent_date"
         private const val KEY_BASELINE_STEPS = "baseline_hardware_steps"
         private const val KEY_BOOT_COUNT = "saved_boot_count"
         private const val KEY_PENDING_REBOOT = "pending_reboot_reset"

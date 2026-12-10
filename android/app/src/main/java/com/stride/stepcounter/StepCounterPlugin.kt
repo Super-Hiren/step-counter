@@ -57,6 +57,7 @@ class StepCounterPlugin : Plugin() {
         ) {
             StepCounterService.start(context, StepCounterService.ACTION_FLUSH)
         }
+        ReminderScheduler.syncSchedule(context)
     }
 
     override fun handleOnDestroy() {
@@ -208,8 +209,10 @@ class StepCounterPlugin : Plugin() {
         }
 
         val updated = storage.replaceDays(parsed)
+        val today = storage.getTodayKey()
+        storage.markGoalNotificationSentIfAlreadyMet(today, storage.getNativeSettings().goal)
         StepCounterService.refreshNotification(context)
-        call.resolve(buildDaysPayload(updated, storage.getTodayKey()))
+        call.resolve(buildDaysPayload(updated, today))
     }
 
     @PluginMethod
@@ -222,6 +225,7 @@ class StepCounterPlugin : Plugin() {
     @PluginMethod
     fun clearAll(call: PluginCall) {
         val updated = storage.clearAll()
+        ReminderScheduler.cancel(context)
         StepCounterService.refreshNotification(context)
         call.resolve(buildDaysPayload(updated, storage.getTodayKey()))
     }
@@ -245,6 +249,7 @@ class StepCounterPlugin : Plugin() {
             return
         }
         storage.saveSettingsJson(rawSettings.toString())
+        ReminderScheduler.syncSchedule(context)
         call.resolve(
             JSObject().apply {
                 put("settings", rawSettings)

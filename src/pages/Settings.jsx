@@ -28,8 +28,35 @@ export default function Settings({ settings, days, isNative = false, update, onR
   const [backupMessage, setBackupMessage] = useState('');
   const [notificationError, setNotificationError] = useState('');
   const [permissionPending, setPermissionPending] = useState(false);
-  const notificationSupport = notificationsSupported();
-  const permission = notificationSupport ? window.Notification.permission : 'unsupported';
+  const [nativePermission, setNativePermission] = useState('prompt');
+  const browserNotificationSupport = notificationsSupported();
+  const browserPermission = browserNotificationSupport ? window.Notification.permission : 'unsupported';
+  const notificationSupport = isNative ? true : browserNotificationSupport;
+  const permission = isNative ? nativePermission : browserPermission;
+
+  useEffect(() => {
+    if (!isNative) return undefined;
+    let cancelled = false;
+    const syncPermission = async () => {
+      try {
+        const perms = await StepCounter.checkPermissions();
+        if (!cancelled && perms?.notifications) {
+          setNativePermission(perms.notifications);
+        }
+      } catch {
+        // Keep last known permission state.
+      }
+    };
+    void syncPermission();
+    const onResume = () => {
+      if (document.visibilityState === 'visible') void syncPermission();
+    };
+    document.addEventListener('visibilitychange', onResume);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onResume);
+    };
+  }, [isNative]);
 
   const toggleReminders = async (event) => {
     const enabled = event.currentTarget.checked;
@@ -45,18 +72,25 @@ export default function Settings({ settings, days, isNative = false, update, onR
 
     setPermissionPending(true);
     try {
-      const result = await requestNotificationPermission();
+      const result = isNative
+        ? (await StepCounter.requestPermissions({ permissions: ['notifications'] }))?.notifications || 'prompt'
+        : await requestNotificationPermission();
+      if (isNative) setNativePermission(result);
       if (result === 'granted') {
         update({ remindersEnabled: true });
       } else if (result === 'denied') {
-        setNotificationError('Notification permission was denied. Allow notifications in your browser or site settings, then try again.');
+        setNotificationError(
+          isNative
+            ? 'Notification permission was denied. Allow notifications in Android app settings, then try again.'
+            : 'Notification permission was denied. Allow notifications in your browser or site settings, then try again.'
+        );
       } else if (result === 'unsupported') {
         setNotificationError('Notifications are not supported in this browser. You can still check progress in the app.');
       } else {
-        setNotificationError('Notification permission was not granted. Try again or check your browser settings.');
+        setNotificationError('Notification permission was not granted. Check your settings and try again.');
       }
     } catch {
-      setNotificationError('Could not request notification permission. Check your browser settings and try again.');
+      setNotificationError('Could not request notification permission. Check your settings and try again.');
     } finally {
       setPermissionPending(false);
     }
@@ -155,11 +189,15 @@ export default function Settings({ settings, days, isNative = false, update, onR
             {!notificationSupport
               ? 'Notifications are not supported in this browser. You can still check progress in the app.'
               : permission === 'denied'
-                ? 'Notifications are blocked. Allow them in browser or site settings to use reminders.'
+                ? isNative
+                  ? 'Notifications are blocked. Allow them in Android app settings to use reminders.'
+                  : 'Notifications are blocked. Allow them in browser or site settings to use reminders.'
                 : settings.remindersEnabled && permission !== 'granted'
                   ? 'Notification permission is not granted. Turn reminders off and on to request permission.'
                   : settings.remindersEnabled
-                  ? `Reminder set for ${settings.reminderTime} local time. Reminders only run while the app is open.`
+                  ? isNative
+                    ? `Reminder set for ${settings.reminderTime} local time.`
+                    : `Reminder set for ${settings.reminderTime} local time. Reminders only run while the app is open.`
                   : 'Enable reminders to get a daily progress check-in and a goal-completion notification.'}
           </p>}
       </section>

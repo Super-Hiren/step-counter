@@ -105,6 +105,16 @@ class StepCounterService : Service(), SensorEventListener {
         if (!rawValue.isFinite()) return
 
         val result = storage.recordHardwareSteps(rawValue)
+        if (result.deltaSteps > 0) {
+            val previousSteps = (result.todayRecord.steps - result.deltaSteps).coerceAtLeast(0)
+            StepNotificationManager.maybeNotifyGoalCompleted(
+                context = this,
+                storage = storage,
+                dateKey = result.dateKey,
+                previousSteps = previousSteps,
+                newSteps = result.todayRecord.steps,
+            )
+        }
         if (result.deltaSteps > 0 || result.dateKey != lastNotificationDate) {
             updateNotification(result.dateKey, result.todayRecord.steps, force = false)
         }

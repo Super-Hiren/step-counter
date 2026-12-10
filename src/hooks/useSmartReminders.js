@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { num, dateKey } from '../utils/format';
 import { loadNotificationState, saveNotificationState } from '../services/storage';
 import { notificationsSupported, showAppNotification } from '../services/notifications';
+import { isNativeAndroid } from '../services/nativeStepCounter';
 
 function markDate(field, date) {
   const state = loadNotificationState();
@@ -9,6 +10,7 @@ function markDate(field, date) {
 }
 
 export default function useSmartReminders({ days, today, steps, goal, enabled, reminderTime }) {
+  const native = isNativeAndroid();
   const latest = useRef(null);
   latest.current = { days, goal, reminderTime };
   const progress = useRef({ today, steps, goal });
@@ -29,6 +31,7 @@ export default function useSmartReminders({ days, today, steps, goal, enabled, r
   }, []);
 
   useEffect(() => {
+    if (native) return undefined;
     const previous = progress.current;
     const crossedGoal = previous.today === today && previous.goal === goal
       && previous.steps < goal && steps >= goal;
@@ -37,10 +40,10 @@ export default function useSmartReminders({ days, today, steps, goal, enabled, r
     }
     progress.current = { today, steps, goal };
     suppressCompletion.current = false;
-  }, [days, enabled, goal, notifyOnce, steps, today]);
+  }, [days, enabled, goal, native, notifyOnce, steps, today]);
 
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (native || !enabled) return undefined;
 
     const checkReminder = () => {
       if (!notificationsSupported() || window.Notification.permission !== 'granted') return;
@@ -79,7 +82,7 @@ export default function useSmartReminders({ days, today, steps, goal, enabled, r
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [enabled, reminderTime, notifyOnce]);
+  }, [enabled, native, reminderTime, notifyOnce]);
 
   const suppressNextCompletion = useCallback(() => {
     suppressCompletion.current = true;
