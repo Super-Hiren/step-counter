@@ -1,4 +1,8 @@
 const KEYS = { days: 'stride.days.v1', settings: 'stride.settings.v1', notifications: 'stride.notifications.v1' };
+const NATIVE_MIGRATION_KEYS = {
+  days: 'stride.nativeMigrated.v1',
+  settings: 'stride.nativeSettingsMigrated.v1',
+};
 
 const prefersLight = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches;
 export const DEFAULT_SETTINGS = {
@@ -46,6 +50,20 @@ export const loadNotificationState = () => {
   return state && typeof state === 'object' && !Array.isArray(state) ? state : {};
 };
 export const saveNotificationState = (state) => write(KEYS.notifications, state);
+export const hasNativeDaysMigrated = () => {
+  try { return localStorage.getItem(NATIVE_MIGRATION_KEYS.days) === '1'; } catch { return false; }
+};
+export const markNativeDaysMigrated = () => {
+  try { localStorage.setItem(NATIVE_MIGRATION_KEYS.days, '1'); } catch { /* ignore */ }
+};
+export const hasNativeSettingsMigrated = () => {
+  try { return localStorage.getItem(NATIVE_MIGRATION_KEYS.settings) === '1'; } catch { return false; }
+};
+export const markNativeSettingsMigrated = () => {
+  try { localStorage.setItem(NATIVE_MIGRATION_KEYS.settings, '1'); } catch { /* ignore */ }
+};
 export const clearAll = () => {
-  try { Object.values(KEYS).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
+  try {
+    [...Object.values(KEYS), ...Object.values(NATIVE_MIGRATION_KEYS)].forEach((k) => localStorage.removeItem(k));
+  } catch { /* ignore */ }
 };

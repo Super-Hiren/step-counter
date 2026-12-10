@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createBackup, parseBackupJson } from '../services/backup';
 import { notificationsSupported, requestNotificationPermission } from '../services/notifications';
+import { StepCounter } from '../services/nativeStepCounter';
 
 function Field({ label, unit, value, min, max, onCommit }) {
   const [text, setText] = useState(String(value));
@@ -21,7 +22,7 @@ function Field({ label, unit, value, min, max, onCommit }) {
   );
 }
 
-export default function Settings({ settings, days, update, onRestore, onResetAll }) {
+export default function Settings({ settings, days, isNative = false, update, onRestore, onResetAll }) {
   const fileInput = useRef(null);
   const [backupError, setBackupError] = useState('');
   const [backupMessage, setBackupMessage] = useState('');
@@ -61,15 +62,22 @@ export default function Settings({ settings, days, update, onRestore, onResetAll
     }
   };
 
-  const downloadBackup = () => {
+  const downloadBackup = async () => {
     setBackupError('');
     setBackupMessage('');
     try {
-      const contents = JSON.stringify(createBackup(days, settings), null, 2);
+      const exportDays = isNative ? ((await StepCounter.getDays())?.days || days) : days;
+      const filename = `stride-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const contents = JSON.stringify(createBackup(exportDays, settings), null, 2);
+      if (isNative) {
+        await StepCounter.shareBackup({ filename, content: contents });
+        setBackupMessage('Backup ready to save or share.');
+        return;
+      }
       const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `stride-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -98,15 +106,17 @@ export default function Settings({ settings, days, update, onRestore, onResetAll
 
     if (!window.confirm('Replace all current step history and settings with this backup? This cannot be undone.')) return;
     try {
-      onRestore(backup);
+      await onRestore(backup);
       setBackupMessage('Backup restored.');
     } catch {
       setBackupError('Could not restore the backup.');
     }
   };
 
-  const confirmWipe = () => {
-    if (window.confirm('Delete all step history and reset settings? This cannot be undone.')) onResetAll();
+  const confirmWipe = async () => {
+    if (window.confirm('Delete all step history and reset settings? This cannot be undone.')) {
+      await onResetAll();
+    }
   };
   return (
     <>
@@ -115,11 +125,13 @@ export default function Settings({ settings, days, update, onRestore, onResetAll
         <Field label="Daily step goal" unit="steps" value={settings.goal} min={1000} max={100000} onCommit={(goal) => update({ goal })} />
         <Field label="Stride length" unit="cm" value={settings.strideCm} min={30} max={150} onCommit={(strideCm) => update({ strideCm })} />
         <Field label="Weight" unit="kg" value={settings.weightKg} min={20} max={250} onCommit={(weightKg) => update({ weightKg })} />
-        <label className="field col">
-          <span>Sensitivity: {settings.sensitivity} of 5</span>
-          <input type="range" min="1" max="5" value={settings.sensitivity} onChange={(e) => update({ sensitivity: Number(e.target.value) })} />
-          <small>Raise it if real steps are missed. Lower it if shaking the phone adds steps.</small>
-        </label>
+        {!isNative && (
+          <label className="field col">
+            <span>Sensitivity: {settings.sensitivity} of 5</span>
+            <input type="range" min="1" max="5" value={settings.sensitivity} onChange={(e) => update({ sensitivity: Number(e.target.value) })} />
+            <small>Raise it if real steps are missed. Lower it if shaking the phone adds steps.</small>
+          </label>
+        )}
       </div>
       <div className="seg" role="group" aria-label="Theme">
         {['dark', 'light'].map((t) => (

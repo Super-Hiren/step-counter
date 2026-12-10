@@ -49,20 +49,20 @@ export default function App() {
 
   useEffect(() => () => clearTimeout(celebrationTimer.current), []);
 
-  const restoreBackup = (backup) => {
+  const restoreBackup = async (backup) => {
     suppressCelebration.current = true;
     reminders.suppressNextCompletion();
     setCelebration('');
     clearTimeout(celebrationTimer.current);
-    counter.replaceDays(backup.days);
+    await counter.replaceDays(backup.days);
     update(backup.settings);
   };
 
-  const resetAll = () => {
+  const resetAll = async () => {
     suppressCelebration.current = true;
     setCelebration('');
     clearTimeout(celebrationTimer.current);
-    counter.wipe();
+    await counter.wipe();
     resetSettings();
   };
 
@@ -71,12 +71,13 @@ export default function App() {
       <main>
         {tab === 'home' && (
           <Home data={data} settings={settings} running={counter.running} error={counter.error}
+            isNative={counter.isNative} hasSensor={counter.hasSensor} permissionDenied={counter.permissionDenied}
             streak={streak} achievements={STREAK_ACHIEVEMENTS} celebration={celebration}
             onStart={counter.start} onPause={counter.pause} onReset={counter.resetToday} />
         )}
         {tab === 'history' && <History days={counter.days} goal={settings.goal} theme={settings.theme} />}
         {tab === 'settings' && (
-          <Settings settings={settings} days={counter.days} update={update}
+          <Settings settings={settings} days={counter.days} isNative={counter.isNative} update={update}
             onRestore={restoreBackup} onResetAll={resetAll} />
         )}
       </main>
